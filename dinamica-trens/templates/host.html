@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controle do Host</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; padding: 24px; }
+    .container { max-width: 820px; margin: 0 auto; }
+    .card {
+      background: #fff; border-radius: 14px; padding: 22px; margin-bottom: 18px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.06);
+    }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+    .stat { background: #fff; padding: 18px; border-radius: 14px; box-shadow: 0 4px 14px rgba(0,0,0,0.06); }
+    .stat span { font-size: 13px; color: #64748b; display: block; }
+    .stat strong { font-size: 28px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .chip { background: #e0f2fe; color: #0369a1; padding: 6px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+    button {
+      padding: 14px 20px; border: none; border-radius: 10px; font-size: 15px;
+      font-weight: 700; cursor: pointer;
+    }
+    .btn-primary { background: #0284c7; color: #fff; flex: 1; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }
+    .btn-secondary { background: #f59e0b; color: #fff; }
+    .btn-secondary:hover { background: #d97706; }
+    .btn-danger { background: #fee2e2; color: #b91c1c; }
+    .btn-test { background: #e2e8f0; color: #334155; padding: 8px 14px; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+    th { color: #64748b; font-size: 12px; text-transform: uppercase; }
+    .review-box {
+      background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534;
+      padding: 12px 14px; border-radius: 10px; margin-top: 10px; font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h1 style="margin:0;">Painel do Facilitador</h1>
+      <span style="background:#fee2e2; color:#991b1b; padding:6px 12px; border-radius:999px; font-size:13px; font-weight:700;">
+        Modo Tenso (Erro 2×)
+      </span>
+    </div>
+
+    <div class="grid">
+      <div class="stat"><span>Pergunta</span><strong id="qNum">-</strong></div>
+      <div class="stat"><span>Distância dos Trens</span><strong id="dist">-</strong></div>
+      <div class="stat"><span>Último Acerto</span><strong id="acc">-</strong></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0" id="qText">Carregando...</h3>
+      <p style="color:#64748b; margin-bottom:6px">Respostas recebidas nesta rodada (<strong id="count">0</strong>):</p>
+      <div class="chips" id="participants"></div>
+      <div id="lastReviewBox"></div>
+    </div>
+
+    <div class="card actions">
+      <form method="post" action="/next" style="flex:1; display:flex;">
+        <button class="btn-primary" id="nextBtn" type="submit">Calcular Rodada e Próxima Pergunta</button>
+      </form>
+      <form method="post" action="/toggle-podium">
+        <button class="btn-secondary" id="podiumBtn" type="submit">Mostrar Pódio no Telão</button>
+      </form>
+      <form method="post" action="/reset" onsubmit="return confirm('Reiniciar toda a dinâmica e zerar o ranking?');">
+        <button class="btn-danger" type="submit">Reiniciar Tudo</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0; margin-bottom:4px;">Ranking ao Vivo (Top 10)</h3>
+      <small style="color:#64748b;">Critério: mais acertos &rarr; menor tempo acumulado nas respostas certas.</small>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Participante</th><th>Acertos</th><th>Tempo (acertos)</th></tr>
+        </thead>
+        <tbody id="rankingBody">
+          <tr><td colspan="4" style="color:#94a3b8;">Nenhuma rodada encerrada ainda.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <small style="color:#64748b; display:block; margin-bottom:10px;">Testes rápidos para calibrar o Dashboard:</small>
+      <div class="actions">
+        <form method="post" action="/test/0"><button class="btn-test">Colisão (0)</button></form>
+        <form method="post" action="/test/20"><button class="btn-test">Perigo (20)</button></form>
+        <form method="post" action="/test/50"><button class="btn-test">Atenção (50)</button></form>
+        <form method="post" action="/test/90"><button class="btn-test">Seguro (90)</button></form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function updateHost() {
+      const res = await fetch("/api/state");
+      const s = await res.json();
+
+      document.getElementById("qNum").textContent = s.finished ? "Fim" : `${s.question_number} / ${s.total_questions}`;
+      document.getElementById("dist").textContent = `${s.distance} m`;
+      document.getElementById("acc").textContent = s.last_accuracy !== null ? `${s.last_accuracy}%` : "—";
+      document.getElementById("qText").textContent = s.finished ? "Dinâmica concluída!" : s.question.text;
+      document.getElementById("count").textContent = s.answers_count;
+
+      const btn = document.getElementById("nextBtn");
+      btn.disabled = s.finished;
+      btn.textContent = s.finished
+        ? "Quiz Finalizado"
+        : (s.question_number === s.total_questions ? "Calcular Rodada e Finalizar" : "Calcular Rodada e Próxima Pergunta");
+
+      const podiumBtn = document.getElementById("podiumBtn");
+      podiumBtn.textContent = s.show_podium ? "Voltar para os Trens no Telão" : "Mostrar Pódio no Telão";
+
+      const list = document.getElementById("participants");
+      list.innerHTML = s.participants.length
+        ? s.participants.map(p => `<span class="chip">${p}</span>`).join("")
+        : `<span style="color:#94a3b8; font-size:14px;">Aguardando participantes...</span>`;
+
+      const revBox = document.getElementById("lastReviewBox");
+      if (s.last_review) {
+        revBox.innerHTML = `
+          <div class="review-box">
+            <strong>Gabarito Q${s.last_review.number}:</strong> ${s.last_review.correct_text}
+            (${s.last_review.correct_count}/${s.last_review.total_answers} acertos)
+          </div>`;
+      } else {
+        revBox.innerHTML = "";
+      }
+
+      const tbody = document.getElementById("rankingBody");
+      if (s.leaderboard && s.leaderboard.length > 0) {
+        tbody.innerHTML = s.leaderboard.slice(0, 10).map(p => `
+          <tr>
+            <td><strong>${p.rank}º</strong></td>
+            <td>${p.name}</td>
+            <td><strong>${p.score}</strong></td>
+            <td>${p.score > 0 ? p.correct_time + "s" : "—"}</td>
+          </tr>
+        `).join("");
+      } else {
+        tbody.innerHTML = `<tr><td colspan="4" style="color:#94a3b8;">Nenhuma rodada encerrada ainda.</td></tr>`;
+      }
+    }
+
+    updateHost();
+    setInterval(updateHost, 1500);
+  </script>
+</body>
+</html>

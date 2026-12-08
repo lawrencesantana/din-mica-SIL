@@ -1,0 +1,21 @@
+=== COMO RODAR A DINÂMICA DOS TRENS ===
+
+1. Extraia esta pasta em qualquer lugar do seu computador.
+2. Abra o terminal (Prompt de Comando / PowerShell) dentro da pasta "dinamica-trens".
+3. Instale as bibliotecas necessárias (só precisa fazer uma vez):
+   python -m pip install -r requirements.txt
+
+4. Inicie o servidor:
+   python -m uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+
+   (Se "python" não funcionar, troque por "py" nos comandos acima.)
+
+5. Abra as 3 telas no navegador:
+   - Participantes: http://localhost:8000/
+   - Controle (Host): http://localhost:8000/host
+   - Telão (Dashboard): http://localhost:8000/dashboard
+
+NOVIDADES DESTA VERSÃO:
+- Dificuldade Tenso (erro pesa 2x: +12 m max / -24 m max; equilíbrio em 67%).
+- Gabarito da questão anterior exibido automaticamente no Dashboard.
+- Pódio automático ao final (e botão no Host para alternar entre Trens e Pódio quando quiser), com desempate pelo menor tempo acumulado nas respostas certas.

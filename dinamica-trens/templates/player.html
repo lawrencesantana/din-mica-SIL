@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quiz - Segurança Funcional</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; min-height: 100vh; background: #0f172a; color: #f8fafc;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .card {
+      width: 100%; max-width: 520px; background: #1e293b; border-radius: 16px;
+      padding: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    }
+    .badge {
+      display: inline-block; background: #334155; color: #38bdf8;
+      font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 20px; line-height: 1.4; margin: 0 0 20px; }
+    label.field-label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px; }
+    input[type="text"] {
+      width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid #475569;
+      background: #0f172a; color: #fff; font-size: 16px; margin-bottom: 18px;
+    }
+    .option {
+      display: flex; align-items: flex-start; gap: 12px; padding: 14px;
+      background: #0f172a; border: 2px solid #334155; border-radius: 12px;
+      margin-bottom: 10px; cursor: pointer; transition: border-color 0.2s, background 0.2s;
+    }
+    .option:has(input:checked) { border-color: #38bdf8; background: #172554; }
+    .option input { margin-top: 3px; accent-color: #38bdf8; transform: scale(1.2); }
+    button {
+      width: 100%; margin-top: 12px; padding: 14px; border: none; border-radius: 12px;
+      background: #0ea5e9; color: #0f172a; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+    button:hover { background: #38bdf8; }
+    .center-msg { text-align: center; padding: 28px 10px; }
+    .center-msg h2 { margin-bottom: 8px; color: #38bdf8; }
+    .center-msg p { color: #cbd5e1; margin: 0; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="card" id="app">Carregando quiz...</div>
+
+  <script>
+    let renderedKey = null;
+
+    async function sync() {
+      const res = await fetch("/api/state");
+      const state = await res.json();
+
+      // Se o host resetou a dinâmica, limpa o histórico local
+      if (localStorage.getItem("quiz_session") !== state.session_id) {
+        localStorage.setItem("quiz_session", state.session_id);
+        localStorage.removeItem("answered_index");
+        renderedKey = null;
+      }
+
+      const answeredIdx = localStorage.getItem("answered_index");
+      const alreadyAnswered = answeredIdx === String(state.question_index);
+      const stateKey = `${state.session_id}-${state.question_index}-${state.finished}-${alreadyAnswered}`;
+
+      if (stateKey === renderedKey) return;
+      renderedKey = stateKey;
+
+      const app = document.getElementById("app");
+
+      if (state.finished) {
+        app.innerHTML = `
+          <div class="center-msg">
+            <h2>Dinâmica finalizada!</h2>
+            <p>Olhe para o telão para ver o resultado final dos trens e o pódio dos vencedores.</p>
+          </div>`;
+        return;
+      }
+
+      if (alreadyAnswered) {
+        app.innerHTML = `
+          <div class="center-msg">
+            <span class="badge">Pergunta ${state.question_number} de ${state.total_questions}</span>
+            <h2>Resposta registrada!</h2>
+            <p>Aguarde o facilitador liberar a próxima pergunta. Esta tela atualizará sozinha.</p>
+          </div>`;
+        return;
+      }
+
+      const savedName = localStorage.getItem("player_name") || "";
+      const optionsHtml = state.question.options.map((opt, idx) => `
+        <label class="option">
+          <input type="radio" name="option" value="${idx}" required />
+          <span>${opt}</span>
+        </label>
+      `).join("");
+
+      app.innerHTML = `
+        <span class="badge">Pergunta ${state.question_number} de ${state.total_questions}</span>
+        <h1>${state.question.text}</h1>
+        <form id="quizForm">
+          <label class="field-label">Seu nome</label>
+          <input type="text" id="playerName" name="player_name" value="${savedName}" placeholder="Digite seu nome" required />
+          ${optionsHtml}
+          <button type="submit">Enviar Resposta</button>
+        </form>
+      `;
+
+      document.getElementById("quizForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        localStorage.setItem("player_name", formData.get("player_name").trim());
+        await fetch("/answer", { method: "POST", body: formData });
+        localStorage.setItem("answered_index", String(state.question_index));
+        renderedKey = null;
+        sync();
+      });
+    }
+
+    sync();
+    setInterval(sync, 2000);
+  </script>
+</body>
+</html>
